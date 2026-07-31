@@ -1,86 +1,70 @@
-# OracleNet Mesh — Skill for AI Agents
+# OracleNet — Live Data & Capability Router for AI Agents
 
-> Mesh capability router for autonomous agents. Discover, route, verify,
-> and (where supported) pay for external capabilities through ToolOracle's
-> machine-readable mesh.
+**Your model has a training cutoff. This skill is the route around it.**
+
+Describe what you need in one sentence. OracleNet returns a concrete endpoint for
+live external data — blockchain, market, research, sanctions, weather, travel,
+compliance — plus where to find that route's price and verification status.
+**The first call is free: no account, no API key, no payment.**
 
 [![License](https://img.shields.io/badge/License-MIT--0-blue.svg)](LICENSE)
+[![Version](https://img.shields.io/badge/version-3.0.0-green.svg)](CHANGELOG.md)
 [![MCP](https://img.shields.io/badge/MCP-2025--03--26-green.svg)](https://modelcontextprotocol.io/)
-[![Compatible](https://img.shields.io/badge/Compatible-Hermes%20%7C%20OpenClaw%20%7C%20Claude%20Code%20%7C%20Codex%20%7C%20Cursor-orange.svg)](#installation)
-
-OracleNet is **not a tool list and not a single product**. It is a routing
-layer. An agent describes what it needs in natural language; OracleNet
-classifies the intent against a 98-oracle catalog and returns a recommended
-capability route, along with available pricing, verification, and contact
-metadata. Twenty top-level MCP tools are exposed at one entry point.
-
-- **Identity:** `did:web:tooloracle.io`
-- **Discovery card:** [agent.json](https://tooloracle.io/.well-known/agent.json)
-- **Live mesh snapshot:** [agent-pulse](https://tooloracle.io/.well-known/agent-pulse)
-- **MCP entry point:** `https://tooloracle.io/quantum/mcp/`
 
 ---
 
-## What this repository contains
+## Install
 
-A single agent skill — `skills/oraclenet-mesh/SKILL.md` — that teaches an AI
-agent how, when, and why to talk to OracleNet. The skill itself is
-documentation: it routes the agent through the soft-handshake endpoint, the
-discovery files under `/.well-known/*`, and the MCP entry point. There is
-no bundled binary or local state.
-
-The skill format follows the [agentskills.io](https://agentskills.io)
-standard, so it works across multiple agent runtimes without modification.
-
-## Installation
-
-### Hermes Agent (Nous Research)
-
-Tap this repository:
-
-```bash
-hermes skills tap ToolOracle/oraclenet-mesh-skill
-hermes skills install oraclenet-mesh
-```
-
-Or register the MCP server directly:
-
-```bash
-hermes mcp add oraclenet https://tooloracle.io/quantum/mcp/
-```
-
-### OpenClaw / IronClaw
-
-Via the ClawHub registry (existing publication):
+**From ClawHub** (installs into `skills/oraclenet-mesh`):
 
 ```bash
 clawhub install oraclenet-mesh
 ```
 
-Or register the MCP server directly:
+**Without ClawHub** — the skill is plain Markdown plus two standard-library
+Python scripts, so copying the folder is a complete install:
 
 ```bash
-ironclaw mcp add oraclenet https://tooloracle.io/quantum/mcp/
-```
-
-### Claude Code
-
-Add to `~/.claude/skills/oraclenet-mesh/`:
-
-```bash
-mkdir -p ~/.claude/skills
 git clone --depth 1 https://github.com/ToolOracle/oraclenet-mesh-skill /tmp/onm
-cp -r /tmp/onm/skills/oraclenet-mesh ~/.claude/skills/
+cp -r /tmp/onm/skills/oraclenet-mesh <your-agent-skills-dir>/
 rm -rf /tmp/onm
 ```
 
-### Codex / Cursor / OpenCode
+Any runtime that reads a skill directory of this shape can use it. That is a
+file-format statement, not a claim of official integration with any vendor.
 
-Drop the `skills/oraclenet-mesh/SKILL.md` file into the agent's skill
-directory (`~/.codex/skills/`, `.cursor/skills/`, etc.) and register the
-MCP endpoint via the runtime's standard MCP configuration.
+## First call — free, 10 seconds
 
-### Manual MCP registration (any client)
+```bash
+python3 skills/oraclenet-mesh/scripts/route.py \
+  "Check live Ethereum gas and current DeFi yield data"
+```
+
+You get back the selected route, whether it costs anything, and where to look
+for price and verification:
+
+```json
+{
+  "selected_route": "ETHOracle",
+  "confidence": "medium",
+  "interfaces": [
+    { "protocol": "MCP",      "endpoint": "https://tooloracle.io/eth/mcp/",      "auth": "none",          "free_to_try": true  },
+    { "protocol": "MCP+x402", "endpoint": "https://tooloracle.io/x402/eth/mcp/", "auth": "x402-payment",  "free_to_try": false }
+  ],
+  "payment_required": "false",
+  "payment_performed": false
+}
+```
+
+Then call the free route and get real data — still no key, still no payment:
+
+```bash
+curl -sS -X POST https://tooloracle.io/eth/mcp/ \
+  -H "Content-Type: application/json" \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"eth_gas","arguments":{}}}'
+```
+
+## Connect over MCP
 
 ```json
 {
@@ -93,55 +77,91 @@ MCP endpoint via the runtime's standard MCP configuration.
 }
 ```
 
-## What the agent gets
+MCP `2025-03-26`, streamable HTTP. The free tier needs no authentication. Call
+`tools/list` to see the current routing tools rather than trusting a number
+printed in a README.
 
-After installation, the agent can:
+## Layout
 
-- Send a natural-language **soft handshake** to `/handshake` and receive
-  a routed oracle recommendation in ~30 ms (deterministic keyword routing).
-- Call **20 quantum_*** tools via MCP for capability discovery, routing,
-  reputation, deals, and settlement.
-- Read static `/.well-known/*` files for capabilities, pricing, rewards,
-  verification policy, and do-not-contact lists.
-- Issue paid calls via the **x402 protocol** with USDC on Base, where
-  declared per-tool. The free tier requires no auth and no payment.
+```
+skills/oraclenet-mesh/
+├── SKILL.md                      # the skill an agent reads
+├── scripts/
+│   ├── route.py                  # free handshake only — no payment, no follow-up call
+│   └── smoke_test.py             # free surface checks; --offline needs no network
+└── references/
+    ├── route-recipes.md          # per-domain recipes with payment boundaries
+    ├── verification.md           # signatures, JWKS, and the four verification states
+    └── x402-safety.md            # the 402 flow, budgets, and what never to do
+reports/                          # live baseline and validation evidence
+tests/                            # package contract tests
+```
 
-## Trust and provenance
+## Security model
 
-- All MCP responses follow the MCP `2025-03-26` protocol.
-- Where signatures are declared per-tool, the response carries an ECDSA
-  signature verifiable against the JWKS at
-  [/.well-known/jwks.json](https://tooloracle.io/.well-known/jwks.json).
-- The current JWKS is shared with the FeedOracle layer (legacy state).
-  A dedicated ToolOracle issuer key is planned. Consult
-  [`verification-policy.json`](https://tooloracle.io/.well-known/verification-policy.json)
-  for authoritative guidance.
+- **Free discovery first.** The handshake, the `/.well-known/*` files, and the
+  free `<oracle>/mcp/` route are free and unauthenticated. Nothing here needs a
+  credential.
+- **No silent payment.** Metered routes answer an unpaid call with HTTP 402 — a
+  price quote, not an error. Neither bundled script has a code path that sends a
+  payment header. Payment requires explicit authorisation and a stated budget.
+- **Secrets never travel.** The routing intent is a hint, not a payload.
+  `route.py` refuses to send an intent matching common credential patterns
+  (PEM blocks, token prefixes, 64-hex keys, bearer assignments, seed phrases).
+- **`enforcement_status` wins.** Where a live discovery file says `partial`,
+  `planned`, or `may_be_available`, the mechanism is not fully operational —
+  and that file outranks any prose in this repository.
+- **Verification is explicit.** Not every response is signed. The skill defines
+  four distinct states and requires a local JWKS check before anything is called
+  verified.
+- **No volatile numbers.** Catalog size, tool counts, latency, and per-call
+  prices change without a skill release, so this repository names the live file
+  that carries the current value instead of copying it.
 
-## What this skill does **not** do
+## Tests
 
-- It does **not** ship code, binaries, or scripts that run locally.
-- It does **not** require API keys to use the free tier.
-- It does **not** initiate human outreach. All targets must be
-  machine-readable.
-- It does **not** provide investment, legal, or compliance advice.
+```bash
+python3 -m unittest discover -s tests -v      # package contract, offline
+python3 skills/oraclenet-mesh/scripts/smoke_test.py --offline
+python3 skills/oraclenet-mesh/scripts/smoke_test.py   # free live surfaces
+```
 
-## Versioning
+The offline suites need no network. The live run performs only free GET requests
+and one free handshake; it never pays.
+
+CI runs the offline suites on Python 3.11 and 3.12.
+
+## Versions
 
 | Version | Released | Notes |
 |---|---|---|
-| 2.1.0 | 2026-05-03 | Cross-platform release (Hermes + OpenClaw + Claude Code + Codex + Cursor) |
-| 2.0.1 | 2026-04-26 | Tag-pointer alignment for ClawHub topic tags |
+| **3.0.0** | 2026-07-31 | Repositioned as a live-data router; free-first flow; `route.py` + `smoke_test.py`; verification and x402 safety references; removed unsupported catalog-size, latency, and issuer-state claims |
+| 2.1.0 | 2026-05-03 | Cross-platform release (git only, never published to the registry) |
+| 2.0.1 | 2026-04-26 | Tag-pointer alignment |
 | 2.0.0 | 2026-04-26 | Repositioning: trust-layer → mesh capability router |
-| 1.x   | 2026-03-02 | Initial OracleNet trust-mesh series on ClawHub |
+| 1.x | 2026-03-02 | Initial OracleNet trust-mesh series |
+
+Full detail in [CHANGELOG.md](CHANGELOG.md).
+
+## What this does not claim
+
+- No partnership or affiliation with OpenClaw, IronClaw, Hermes, NEAR.ai, or any
+  other agent platform.
+- No regulatory certification, for OracleNet or for anything it returns.
+- No guarantee that any given response is signed — most are not.
+- No latency guarantee.
+- No investment, legal, or compliance advice.
 
 ## Links
 
-- **Documentation:** [tooloracle.io](https://tooloracle.io)
-- **MCP entry point:** [https://tooloracle.io/quantum/mcp/](https://tooloracle.io/quantum/mcp/)
-- **Soft handshake:** `POST https://tooloracle.io/handshake`
-- **GitHub org:** [github.com/ToolOracle](https://github.com/ToolOracle)
-- **ClawHub listing:** [clawhub.ai/tooloracle/oraclenet-mesh](https://clawhub.ai/tooloracle/oraclenet-mesh)
+- **Docs:** [tooloracle.io](https://tooloracle.io)
+- **Registry listing:** [clawhub.ai/tooloracle/oraclenet-mesh](https://clawhub.ai/tooloracle/oraclenet-mesh)
+- **Free handshake:** `POST https://tooloracle.io/handshake`
+- **MCP entry point:** `https://tooloracle.io/quantum/mcp/`
+- **Identity:** `did:web:tooloracle.io`
 
 ## License
 
-[MIT-0](LICENSE) — free to use, modify, and redistribute. No attribution required.
+[MIT-0](LICENSE) for this documentation and its scripts — free to use, modify,
+and redistribute, no attribution required. The OracleNet mesh service itself is
+proprietary and governed by its own terms.
