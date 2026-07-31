@@ -38,7 +38,8 @@ not reliably reach a first successful free call.
 
 ### GitHub ↔ ClawHub drift
 
-- `skill-card.md` is published on ClawHub but does **not** exist in this repository.
+- `skill-card.md` is published on ClawHub but does **not** exist in this
+  repository. **This is correct, not drift** — see the correction below.
 - Published `2.0.1` frontmatter sets `repository: https://github.com/ToolOracle`
   (the organisation, not the repository).
 - Published `2.0.1` frontmatter has no `version:` key; the git `2.1.0` frontmatter does.
@@ -277,8 +278,15 @@ Open items that do **not** block this release:
 
 1. `verification-policy.json` v1.0.0 is stale (§4.3) — operator-side fix.
 2. `agent.json` free-tier welcome-credit text conflicts with `agent-pulse` (§4.5) — operator-side.
-3. `skill-card.md` exists on ClawHub but not in git (§1) — v3 republishes a
-   coherent file set from this repository.
+3. ~~`skill-card.md` exists on ClawHub but not in git — v3 should republish it
+   from this repository.~~ **Corrected during the build.** `skill-card.md` is a
+   **generated** registry artifact, emitted by
+   `clawhub skill verify <slug> --card`, and the publish CLI excludes that exact
+   filename from the upload. A hand-written copy was briefly added and then
+   removed: it would have been silently dropped at publish and would have
+   drifted from the real card. Its absence from git was correct all along.
+   The generated card is derived from the skill description, so rewriting
+   `SKILL.md` is what actually improves it.
 
 ---
 

@@ -12,7 +12,7 @@ claimed, and no contact was initiated.**
 
 ## 1. Local tests
 
-`python3 -m unittest discover -s tests` — **70 tests, 70 passed, 0 failed.**
+`python3 -m unittest discover -s tests` — **71 tests, 71 passed, 0 failed.**
 
 | Suite | Covers |
 |---|---|
@@ -23,9 +23,9 @@ claimed, and no contact was initiated.**
 ### Guard design
 
 The claim guard scans **only the shipped payload** — `SKILL.md`,
-`skill-card.md`, `references/*.md`, `scripts/*.py`. `CHANGELOG.md` and
-`reports/` quote the removed claims in order to document their removal; scanning
-them would make the correction trip its own guard.
+`references/*.md`, `scripts/*.py`. `CHANGELOG.md` and `reports/` quote the
+removed claims in order to document their removal; scanning them would make the
+correction trip its own guard.
 
 It is also negation-aware, because `SKILL.md` has to be able to say *"never
 claim every response is signed"* without that sentence registering as the claim
@@ -95,7 +95,6 @@ route → real live data, with no account, no key, and no payment at any step.
 ```
 skills/oraclenet-mesh/
 ├── SKILL.md
-├── skill-card.md
 ├── scripts/route.py
 ├── scripts/smoke_test.py
 ├── references/route-recipes.md
@@ -106,6 +105,15 @@ skills/oraclenet-mesh/
 Verified by test, not by inspection: the package directory contains exactly
 these entries, every file named in SKILL.md's bundled-files table exists, and no
 executable code sits outside `scripts/`.
+
+A `clawhub skill publish --dry-run` reported `fileCount: 6` against 7 files on
+disk. Chasing that one-file gap found the cause: **`skill-card.md` is a
+generated registry artifact** (`clawhub skill verify <slug> --card`), and the
+publish CLI excludes that filename from the upload. A hand-written copy had been
+added on the assumption that its absence from git was drift; it was removed, and
+a test now asserts it stays absent. Had the count not been checked against disk,
+the repository would have carried a hand-edited generated file that silently
+never reached the registry.
 
 ## 5. Claim check
 
@@ -148,7 +156,7 @@ executable code sits outside `scripts/`.
 
 | Gate | Status |
 |---|---|
-| Local tests green | ✅ 70/70 |
+| Local tests green | ✅ 71/71 |
 | CI configured for 3.11 + 3.12, least privilege | ✅ |
 | Live smoke green | ✅ 16/16 |
 | No security finding open | ✅ |

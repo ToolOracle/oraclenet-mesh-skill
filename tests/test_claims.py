@@ -21,7 +21,7 @@ SKILL_DIR = REPO / "skills" / "oraclenet-mesh"
 
 # Exactly the files that are published. Nothing else.
 SHIPPED = (
-    [SKILL_DIR / "SKILL.md", SKILL_DIR / "skill-card.md"]
+    [SKILL_DIR / "SKILL.md"]
     + sorted((SKILL_DIR / "references").glob("*.md"))
     + sorted((SKILL_DIR / "scripts").glob("*.py"))
 )

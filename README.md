@@ -86,7 +86,6 @@ printed in a README.
 ```
 skills/oraclenet-mesh/
 ├── SKILL.md                      # the skill an agent reads
-├── skill-card.md                 # publisher card for the registry listing
 ├── scripts/
 │   ├── route.py                  # free handshake only — no payment, no follow-up call
 │   └── smoke_test.py             # free surface checks; --offline needs no network

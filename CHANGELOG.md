@@ -32,8 +32,6 @@ free call.
 - `references/x402-safety.md` — the 402 quote flow with a real observed
   challenge, atomic-unit conversion, budget rules, and the no-retry rule for
   ambiguous settlement.
-- `skill-card.md` — now tracked in git. It was published to the registry but had
-  no source of truth in this repository.
 - `tests/` — package contract tests: frontmatter parses, version is consistent
   everywhere, required files exist, forbidden claims are absent, no secrets or
   internal paths, and `route.py` behaves correctly against mocked success,
@@ -85,6 +83,11 @@ free call.
 
 - Rewards mechanisms are now individually labelled with their live
   `enforcement_status` rather than described as generally working.
+- `skill-card.md` is confirmed to be a **generated** registry artifact
+  (`clawhub skill verify <slug> --card`), which the publish CLI excludes from
+  the upload. It is deliberately not committed here — a hand-written copy would
+  be silently dropped at publish and would drift from the real card. The card is
+  derived from the skill description, so the v3 rewrite improves it indirectly.
 - `repository` metadata points at this repository instead of the organisation.
 - The distinction between the MIT-0 skill documentation and the proprietary mesh
   service is stated explicitly.
