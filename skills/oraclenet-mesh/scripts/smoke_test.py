@@ -203,7 +203,7 @@ def check_route_module(results: Results) -> None:
 
     results.record("route.py import", True, f"version {route.__version__}")
 
-    blocked = route.scan_for_secrets("my api_key = sk-abcdefghijklmnop")
+    blocked = route.scan_for_secrets("my api_key = sk-" + "d" * 24)
     results.record(
         "route.py secret guard",
         bool(blocked),

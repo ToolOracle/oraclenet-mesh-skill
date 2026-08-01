@@ -171,7 +171,7 @@ class TestSecretGuard(unittest.TestCase):
     """The guard must block credentials and must not fire on ordinary intents."""
 
     CREDENTIAL_INTENTS = (
-        "use api_key = sk-abcdefghijklmnopqrstuvwx to fetch data",
+        "use api_key = sk-" + "d" * 24 + " to fetch data",
         "here is my token ghp_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         "-----BEGIN RSA PRIVATE KEY----- fetch gas",
         "wallet 0x" + "a" * 64,

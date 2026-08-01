@@ -174,7 +174,7 @@ class TestNoSecrets(unittest.TestCase):
             "registry token": "clh_" + "b" * 40,
             "OpenAI-style key": "sk-" + "c" * 32,
             "AWS access key": "AKIA" + "D" * 16,
-            "Slack token": "xoxb-1234567890-abcdefghij",
+            "Slack token": "xoxb-" + "f" * 24,
             "hex secret": "0x" + "e" * 64,
         }
         for label, pattern in self.PATTERNS:
