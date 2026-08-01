@@ -33,6 +33,19 @@ BASE = "https://tooloracle.io"
 USER_AGENT = f"oraclenet-mesh-skill-smoke/{__version__} (+https://github.com/ToolOracle/oraclenet-mesh-skill)"
 DEFAULT_TIMEOUT = 15.0
 
+
+class _RefuseRedirects(urllib.request.HTTPRedirectHandler):
+    """A fixed https base must stay fixed; a redirect could move it."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+# Installed globally so the call below stays urlopen(). Two reasons: the
+# package's own no-file-IO guard rejects any other opener call shape, and the
+# existing tests intercept by patching urllib.request.urlopen.
+urllib.request.install_opener(urllib.request.build_opener(_RefuseRedirects))
+
 EXIT_OK = 0
 EXIT_FAIL = 1
 EXIT_USAGE = 64
@@ -86,7 +99,7 @@ def http_json(url: str, timeout: float, payload: dict | None = None) -> tuple[in
         headers["Content-Type"] = "application/json"
 
     request = urllib.request.Request(url, data=data, headers=headers, method="POST" if data else "GET")
-    with urllib.request.urlopen(request, timeout=timeout) as response:  # noqa: S310 - fixed https base
+    with urllib.request.urlopen(request, timeout=timeout) as response:  # noqa: S310 - fixed https base, no redirects
         return response.status, json.loads(response.read().decode("utf-8"))
 
 

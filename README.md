@@ -25,9 +25,10 @@ clawhub install oraclenet-mesh
 Python scripts, so copying the folder is a complete install:
 
 ```bash
-git clone --depth 1 https://github.com/ToolOracle/oraclenet-mesh-skill /tmp/onm
-cp -r /tmp/onm/skills/oraclenet-mesh <your-agent-skills-dir>/
-rm -rf /tmp/onm
+src="$(mktemp -d)"
+git clone --depth 1 https://github.com/ToolOracle/oraclenet-mesh-skill "$src"
+cp -r "$src/skills/oraclenet-mesh" <your-agent-skills-dir>/
+rm -rf -- "$src"
 ```
 
 Any runtime that reads a skill directory of this shape can use it. That is a

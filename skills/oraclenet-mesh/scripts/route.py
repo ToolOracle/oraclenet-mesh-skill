@@ -27,6 +27,7 @@ import re
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 
 __version__ = "3.0.0"
@@ -36,6 +37,11 @@ DEFAULT_TIMEOUT = 15.0
 USER_AGENT = f"oraclenet-mesh-skill/{__version__} (+https://github.com/ToolOracle/oraclenet-mesh-skill)"
 MAX_INTENT_CHARS = 2000
 MAX_RESPONSE_BYTES = 1_000_000
+
+# The handshake speaks to one mesh. An arbitrary --endpoint would let the intent be
+# POSTed to any host the caller names, including 169.254.169.254 or a loopback
+# service, so the host is checked against a closed set. Widening it is a code change.
+ALLOWED_ENDPOINT_HOSTS = frozenset({"tooloracle.io"})
 
 EXIT_OK = 0
 EXIT_NETWORK = 1
@@ -62,6 +68,32 @@ def scan_for_secrets(intent: str) -> list[str]:
     return [label for label, pattern in SECRET_PATTERNS if pattern.search(intent)]
 
 
+class _RefuseRedirects(urllib.request.HTTPRedirectHandler):
+    """Return None so urllib raises HTTPError instead of following the redirect.
+
+    Without this, an allowlisted https host could bounce the request to http://,
+    to a private address, or off the mesh entirely - and the allowlist would have
+    been checked only against the first URL.
+    """
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+# Installed globally so the call below stays urlopen(). Two reasons: the
+# package's own no-file-IO guard rejects any other opener call shape, and the
+# existing tests intercept by patching urllib.request.urlopen.
+urllib.request.install_opener(urllib.request.build_opener(_RefuseRedirects))
+
+
+def endpoint_host_allowed(endpoint: str) -> bool:
+    """True when *endpoint* is https and its host is on the closed allowlist."""
+    parsed = urllib.parse.urlsplit(endpoint)
+    if parsed.scheme != "https":
+        return False
+    return (parsed.hostname or "").lower() in ALLOWED_ENDPOINT_HOSTS
+
+
 def post_handshake(endpoint: str, intent: str, timeout: float) -> tuple[int, dict]:
     """POST the intent and return (http_status, parsed_json).
 
@@ -80,7 +112,7 @@ def post_handshake(endpoint: str, intent: str, timeout: float) -> tuple[int, dic
         },
     )
 
-    with urllib.request.urlopen(request, timeout=timeout) as response:  # noqa: S310 - fixed https endpoint
+    with urllib.request.urlopen(request, timeout=timeout) as response:  # noqa: S310 - https, allowlisted host, no redirects
         status = response.status
         raw = response.read(MAX_RESPONSE_BYTES + 1)
 
@@ -227,8 +259,12 @@ def main(argv: list[str] | None = None) -> int:
     if args.timeout <= 0:
         return fail("--timeout must be greater than 0", EXIT_USAGE)
 
-    if not args.endpoint.startswith(("http://", "https://")):
-        return fail("--endpoint must be an http(s) URL", EXIT_USAGE)
+    if not endpoint_host_allowed(args.endpoint):
+        allowed = ", ".join(sorted(ALLOWED_ENDPOINT_HOSTS))
+        return fail(
+            f"--endpoint must be an https URL on an allowlisted host ({allowed})",
+            EXIT_USAGE,
+        )
 
     started = time.monotonic()
     try:
