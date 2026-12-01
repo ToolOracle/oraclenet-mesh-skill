@@ -45,9 +45,13 @@ Sibling routes follow the same naming: `XRPLOracle` for XRPL intents,
 and other chains resolve from chain names in the intent.
 
 **Next safe action:** `tools/list` on the free endpoint, then call the tool.
+The call below sends only the tool name and empty arguments to
+`https://tooloracle.io/eth/mcp/` (no user data). Purpose: fetch the current gas
+price from a `FREE` tool. It is limited to the trusted interface the handshake
+returned, uses HTTPS on the default port, and follows no redirects.
 
 ```bash
-curl -sS --proto =https --max-redirs 0 -A "oraclenet-mesh-skill/3.1.0 (curl)" \
+curl -sS --proto =https --max-redirs 0 -A "oraclenet-mesh-skill/3.1.1 (curl)" \
   -X POST https://tooloracle.io/eth/mcp/ \
   -H "Content-Type: application/json" \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"eth_gas","arguments":{}}}'
@@ -175,8 +179,17 @@ result"`.
    the cost is zero and you are done. Free beats every paid comparison.
 3. Otherwise check `/.well-known/x402` for a live paid `/v2` route that does the
    job. If there is none, the capability is not for sale: report that and stop.
-4. POST the route's input **without** a payment header to collect the 402
-   quote. A 402 costs nothing. Read `accepts[].price` and `accepts[].amount`.
+   Its `endpoints[].price` is a **local price preview**: reading it transmits no
+   task data. If the preview answers the question, stop here.
+4. Only if an authoritative quote is needed: POST the route's documented input
+   **without** a payment header to collect the 402 quote. The quote is not
+   charged, but **the request body is transmitted to ToolOracle** (the operator
+   of the route) so that it can compute the payment requirements, and it may be
+   logged. Send only the documented input fields (for `cve_lookup`: one public
+   CVE identifier), never the user's message, secrets, personal or confidential
+   data. If the input is not a public identifier, ask the principal before
+   sending it. Then read `accepts[].price` and `accepts[].amount`.
+   Rules: `x402-safety.md` §2a.
 5. Check which candidates declare signing on their tool card or route
    description.
 6. Report the cheapest that also declares signing — **and stop.**
@@ -200,13 +213,16 @@ surface.
 
 If the capability exists only as a paid `/v2` route:
 
-> "The only route for this is metered at `<price from the 402 quote>` USDC on
+> "The only route for this is listed at `<price from /.well-known/x402>` USDC on
 > Base. You asked for free-only operation, so I stopped here. Authorise the
 > payment and I will proceed."
 
-Collecting the 402 quote is still free and is allowed under a free-only
-instruction — a 402 is a price question, not a purchase. Sending a
-`PAYMENT-SIGNATURE` header is not.
+Under a free-only instruction, use the **local price preview** from
+`/.well-known/x402`; it transmits no task data. An unpaid quote request is not a
+purchase and is not charged, but it transmits the route's input to ToolOracle.
+Send one only if the input is a public identifier, or the principal agreed to
+share it (`x402-safety.md` §2a). Sending a `PAYMENT-SIGNATURE` header is never
+allowed here.
 
 **Payment boundary:** absolute. No payment header under any circumstance.
 
