@@ -144,6 +144,53 @@ class TestForbiddenClaims(unittest.TestCase):
         self.assertEqual(hits, [], f"{len(hits)} advice claim(s): {hits}")
 
 
+MARKDOWN = [p for p in SHIPPED if p.suffix == ".md"]
+
+
+def find_in(paths, pattern: re.Pattern[str], *, negation_aware: bool = True) -> list[str]:
+    hits: list[str] = []
+    for path in paths:
+        for lineno, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            if not pattern.search(line):
+                continue
+            if negation_aware and any(cue in line.lower() for cue in NEGATION_CUES):
+                continue
+            hits.append(f"{path.relative_to(REPO)}:{lineno}: {line.strip()}")
+    return hits
+
+
+class TestCommercialSurface(unittest.TestCase):
+    """Only FREE or PAID; only what is actually for sale; x402 v2 only."""
+
+    def test_no_legacy_v1_paid_route_is_advertised(self):
+        hits = find_in(MARKDOWN, re.compile(r"/x402/"))
+        self.assertEqual(hits, [], f"legacy /x402/ route presented as usable: {hits}")
+
+    def test_no_units_credits_or_rewards(self):
+        hits = find_in(SHIPPED, re.compile(r"usage units|\bcredits?\b|rewards?\.json|\brewards\b", re.IGNORECASE),
+                       negation_aware=False)
+        self.assertEqual(hits, [], f"units/credits/rewards wording: {hits}")
+
+    def test_held_product_is_not_advertised(self):
+        """compliance_preflight is on HOLD: it must not appear as purchasable."""
+        hits = find_in(SHIPPED, re.compile(r"compliance_preflight", re.IGNORECASE), negation_aware=False)
+        self.assertEqual(hits, [], f"held product named: {hits}")
+
+    def test_v2_payment_header_is_named_and_v1_header_only_negated(self):
+        text = (SKILL_DIR / "SKILL.md").read_text(encoding="utf-8")
+        self.assertIn("PAYMENT-SIGNATURE", text)
+        hits = find_in(MARKDOWN, re.compile(r"X-PAYMENT"))
+        self.assertEqual(hits, [], f"legacy X-PAYMENT header presented as usable: {hits}")
+
+    def test_shipped_urls_stay_inside_the_network_scope(self):
+        allowed = {"tooloracle.io", "feedoracle.io", "github.com"}
+        hosts = set()
+        for path in SHIPPED:
+            for host in re.findall(r"https?://(?:[^/@\s]*@)?([A-Za-z0-9.\-]+)", path.read_text(encoding="utf-8")):
+                hosts.add(host.lower())
+        self.assertLessEqual(hosts, allowed, f"out-of-scope host(s): {sorted(hosts - allowed)}")
+
+
 class TestNoSecrets(unittest.TestCase):
     """No credential material may ship, in any form."""
 
@@ -196,7 +243,7 @@ class TestNoAutomaticPayment(unittest.TestCase):
     """The shipped scripts must have no way to spend money."""
 
     def test_scripts_never_send_a_payment_header(self):
-        pattern = re.compile(r"X-PAYMENT|x_payment|xpayment", re.IGNORECASE)
+        pattern = re.compile(r"X-PAYMENT|x_payment|xpayment|PAYMENT-SIGNATURE", re.IGNORECASE)
         findings = []
         for script in (SKILL_DIR / "scripts").glob("*.py"):
             for lineno, line in enumerate(script.read_text(encoding="utf-8").splitlines(), 1):

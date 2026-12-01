@@ -1,14 +1,15 @@
-# OracleNet — Live Data & Capability Router for AI Agents
+# OracleNet Mesh — Governed Tool Discovery & Routing
 
-**Your model has a training cutoff. This skill is the route around it.**
+**Your model has a training cutoff. This skill is a governed route around it.**
 
-Describe what you need in one sentence. OracleNet returns a concrete endpoint for
-live external data — blockchain, market, research, sanctions, weather, travel,
-compliance — plus where to find that route's price and verification status.
-**The first call is free: no account, no API key, no payment.**
+Describe what you need in one sentence. OracleNet returns a concrete ToolOracle
+endpoint for live external data — blockchain, market and macro, security — and
+classifies every tool as `FREE`, `PAID` (x402 v2 over HTTP) or `HOLD`. A tool
+that appears in a catalog is not automatically callable; the live class decides.
+**Discovery is free: no account, no API key, no payment.**
 
 [![License](https://img.shields.io/badge/License-MIT--0-blue.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/version-3.0.0-green.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-3.1.0-green.svg)](CHANGELOG.md)
 [![MCP](https://img.shields.io/badge/MCP-2025--03--26-green.svg)](https://modelcontextprotocol.io/)
 
 ---
@@ -41,26 +42,31 @@ python3 skills/oraclenet-mesh/scripts/route.py \
   "Check live Ethereum gas and current DeFi yield data"
 ```
 
-You get back the selected route, whether it costs anything, and where to look
-for price and verification:
+You get back the selected route and which interfaces are safe and free to call
+(shortened):
 
 ```json
 {
   "selected_route": "ETHOracle",
   "confidence": "medium",
   "interfaces": [
-    { "protocol": "MCP",      "endpoint": "https://tooloracle.io/eth/mcp/",      "auth": "none",          "free_to_try": true  },
-    { "protocol": "MCP+x402", "endpoint": "https://tooloracle.io/x402/eth/mcp/", "auth": "x402-payment",  "free_to_try": false }
+    { "protocol": "MCP", "endpoint": "https://tooloracle.io/eth/mcp/", "auth": "none",
+      "endpoint_status": "trusted", "free_to_try": true }
   ],
   "payment_required": "false",
   "payment_performed": false
 }
 ```
 
+The handshake can also list legacy x402 v1 interfaces; `route.py` marks them
+`legacy_unavailable` (not purchasable) and anything outside `tooloracle.io` /
+`feedoracle.io` as `untrusted`.
+
 Then call the free route and get real data — still no key, still no payment:
 
 ```bash
-curl -sS -X POST https://tooloracle.io/eth/mcp/ \
+curl -sS --proto =https --max-redirs 0 -A "oraclenet-mesh-skill/3.1.0 (curl)" \
+  -X POST https://tooloracle.io/eth/mcp/ \
   -H "Content-Type: application/json" \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"eth_gas","arguments":{}}}'
 ```
@@ -100,15 +106,25 @@ tests/                            # package contract tests
 
 ## Security model
 
-- **Free discovery first.** The handshake, the `/.well-known/*` files, and the
-  free `<oracle>/mcp/` route are free and unauthenticated. Nothing here needs a
-  credential.
-- **No silent payment.** Metered routes answer an unpaid call with HTTP 402 — a
-  price quote, not an error. Neither bundled script has a code path that sends a
-  payment header. Payment requires explicit authorisation and a stated budget.
+- **Fixed network scope.** HTTPS to `tooloracle.io` (and `feedoracle.io`
+  interfaces) only, default port, no redirects. `route.py` has no endpoint
+  option: it always POSTs to `https://tooloracle.io/handshake` and refuses every
+  redirect.
+- **Free discovery first.** The handshake, the `/.well-known/*` files, and
+  `FREE` tools on the `<oracle>/mcp/` routes are free and unauthenticated.
+- **No silent payment.** Paid x402 v2 routes (`/v2/...`, listed in
+  `/.well-known/x402`) answer an unpaid call with HTTP 402 — a price quote, not
+  an error. Neither bundled script has a code path that sends a payment header.
+  Payment requires explicit authorisation and a stated budget.
 - **Secrets never travel.** The routing intent is a hint, not a payload.
   `route.py` refuses to send an intent matching common credential patterns
-  (PEM blocks, token prefixes, 64-hex keys, bearer assignments, seed phrases).
+  (PEM blocks, token prefixes, 64-hex keys, bearer assignments, seed phrases,
+  JSON web tokens, payment-provider keys, cloud secret keys), e-mail addresses
+  and IBANs. It is a heuristic and cannot recognise everything.
+- **Receipts are checked offline.** Paid `/v2` responses carry an Ed25519
+  receipt. The free verifier (`https://tooloracle.io/docs/receipt-verify/`)
+  runs locally; it is not an HTTP API or an MCP tool. `VALID` proves the
+  signature, not that the key is still trusted or unrevoked.
 - **`enforcement_status` wins.** Where a live discovery file says `partial`,
   `planned`, or `may_be_available`, the mechanism is not fully operational —
   and that file outranks any prose in this repository.
@@ -136,7 +152,8 @@ CI runs the offline suites on Python 3.11 and 3.12.
 
 | Version | Released | Notes |
 |---|---|---|
-| **3.0.0** | 2026-07-31 | Repositioned as a live-data router; free-first flow; `route.py` + `smoke_test.py`; verification and x402 safety references; removed unsupported catalog-size, latency, and issuer-state claims |
+| **3.1.0** | unreleased | Security release: fixed handshake endpoint (no `--endpoint`), no redirects, port/userinfo pinned, interface trust classification, remote-metadata filtering; `metadata.openclaw` and network-scope section; capability classes (FREE / PAID / HOLD); offline receipt verification; x402 v2 paid path; removed legacy v1 and rewards wording |
+| 3.0.0 | 2026-07-31 | Repositioned as a live-data router; free-first flow; `route.py` + `smoke_test.py`; verification and x402 safety references; removed unsupported catalog-size, latency, and issuer-state claims |
 | 2.1.0 | 2026-05-03 | Cross-platform release (git only, never published to the registry) |
 | 2.0.1 | 2026-04-26 | Tag-pointer alignment |
 | 2.0.0 | 2026-04-26 | Repositioning: trust-layer → mesh capability router |
