@@ -18,7 +18,8 @@ REPO = Path(__file__).resolve().parent.parent
 SKILL_DIR = REPO / "skills" / "oraclenet-mesh"
 SKILL_MD = SKILL_DIR / "SKILL.md"
 
-EXPECTED_VERSION = "3.0.0"
+EXPECTED_VERSION = "3.1.0"
+PUBLISHED_BASELINE = "3.0.0"  # latest version on the registry
 EXPECTED_SLUG = "oraclenet-mesh"
 
 REQUIRED_FILES = (
@@ -110,11 +111,34 @@ class TestFrontmatter(unittest.TestCase):
             "description no longer leads with the live-data benefit",
         )
 
-    def test_compatibility_separates_verified_from_documentary(self):
-        compatibility = self.fm.get("metadata", {}).get("compatibility")
-        self.assertIsInstance(compatibility, dict, "compatibility metadata missing")
-        self.assertIn("verified", compatibility)
-        self.assertIn("documentary", compatibility)
+    def test_openclaw_runtime_metadata_is_declared(self):
+        openclaw = (self.fm.get("metadata") or {}).get("openclaw")
+        self.assertIsInstance(openclaw, dict, "metadata.openclaw missing")
+        any_bins = (openclaw.get("requires") or {}).get("anyBins")
+        self.assertEqual(sorted(any_bins or []), ["curl", "python3"])
+        self.assertNotIn("env", openclaw.get("requires") or {}, "the skill needs no environment variables")
+
+    def test_only_standard_metadata_keys(self):
+        """Non-standard keys (identity, entry_points, mcp, compatibility) are gone."""
+        self.assertEqual(sorted((self.fm.get("metadata") or {}).keys()), ["openclaw"])
+        self.assertNotIn("category", self.fm)
+
+    def test_no_verified_platform_self_claim(self):
+        self.assertNotRegex(self.raw, r"(?im)^\s*verified\s*:", "frontmatter self-claims verification")
+
+    def test_body_declares_the_network_scope(self):
+        self.assertIn("## Network scope and data sent", self.body)
+        for needle in ("https://tooloracle.io/handshake", "Never follow a redirect", "feedoracle.io"):
+            self.assertIn(needle, self.body)
+
+    def test_script_commands_use_basedir(self):
+        """Agents run commands from an unknown cwd; bundled scripts need {baseDir}."""
+        offenders = []
+        for path in [SKILL_MD, *sorted((SKILL_DIR / "references").glob("*.md"))]:
+            for lineno, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+                if re.search(r"python3?\s+\S*scripts/", line) and "{baseDir}/scripts/" not in line:
+                    offenders.append(f"{path.name}:{lineno}")
+        self.assertEqual(offenders, [], f"relative script path(s): {offenders}")
 
     def test_body_is_not_empty(self):
         self.assertGreater(len(self.body.strip()), 500, "SKILL.md body is suspiciously short")
@@ -134,11 +158,20 @@ class TestVersionConsistency(unittest.TestCase):
         self.assertIn(f"## [{EXPECTED_VERSION}]", changelog, "CHANGELOG has no entry for this version")
 
     def test_version_is_higher_than_published_baseline(self):
-        """v3.0.0 must outrank the 2.0.1 currently on the registry."""
+        """The release must outrank the latest version already on the registry."""
         def parse(v):
             return tuple(int(part) for part in v.split("."))
-        self.assertGreater(parse(EXPECTED_VERSION), parse("2.0.1"))
+        self.assertGreater(parse(EXPECTED_VERSION), parse(PUBLISHED_BASELINE))
         self.assertGreater(parse(EXPECTED_VERSION), parse("2.1.0"))
+
+    def test_user_agent_and_client_marker_carry_the_version(self):
+        text = (SKILL_DIR / "scripts" / "route.py").read_text(encoding="utf-8")
+        self.assertIn('CLIENT_ID = f"oraclenet-mesh-skill/{__version__}"', text)
+        for path in [SKILL_MD, *sorted((SKILL_DIR / "references").glob("*.md"))]:
+            for line in path.read_text(encoding="utf-8").splitlines():
+                if line.lstrip().startswith("curl "):
+                    self.assertIn(f'-A "oraclenet-mesh-skill/{EXPECTED_VERSION} (curl)"', line,
+                                  f"curl example without client marker in {path.name}")
 
 
 class TestInstallCommands(unittest.TestCase):

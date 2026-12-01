@@ -26,8 +26,8 @@ HANDSHAKE_FIXTURE = {
     "classifier_status": "ok",
     "routing": {
         "interfaces": [
-            {"protocol": "MCP", "endpoint": "https://example.invalid/eth/mcp/", "auth": "none"},
-            {"protocol": "MCP+x402", "endpoint": "https://example.invalid/x402/eth/mcp/", "auth": "x402-payment"},
+            {"protocol": "MCP", "endpoint": "https://tooloracle.io/eth/mcp/", "auth": "none"},
+            {"protocol": "MCP+x402", "endpoint": "https://tooloracle.io/x402/eth/mcp/", "auth": "x402-payment"},
         ]
     },
     "links": {"pricing": "https://example.invalid/.well-known/pricing.json"},
@@ -82,7 +82,9 @@ class TestRouteSuccess(unittest.TestCase):
         self.assertEqual(parsed["selected_route"], "ETHOracle")
         self.assertEqual(parsed["payment_required"], "false")
         self.assertEqual(parsed["free_interface_count"], 1)
-        self.assertEqual(parsed["paid_interface_count"], 1)
+        # the legacy /x402/ interface is not purchasable and is not counted as paid
+        self.assertEqual(parsed["paid_interface_count"], 0)
+        self.assertEqual(parsed["legacy_interface_count"], 1)
 
     def test_success_never_reports_a_payment(self):
         body = json.dumps(HANDSHAKE_FIXTURE).encode()
@@ -108,7 +110,7 @@ class TestRouteSuccess(unittest.TestCase):
             run_route(["Check live Ethereum gas"])
 
         lowered = {k.lower() for k in captured["headers"]}
-        for forbidden in ("authorization", "x-payment", "x-api-key", "cookie"):
+        for forbidden in ("authorization", "x-payment", "payment-signature", "x-api-key", "cookie"):
             self.assertNotIn(forbidden, lowered, f"request carried {forbidden}")
 
 
@@ -158,9 +160,17 @@ class TestRouteUsageErrors(unittest.TestCase):
         code, _, _ = run_route(["--timeout", "0", "anything"])
         self.assertEqual(code, route.EXIT_USAGE)
 
-    def test_non_http_endpoint_is_a_usage_error(self):
-        code, _, _ = run_route(["--endpoint", "ftp://example.invalid", "anything"])
-        self.assertEqual(code, route.EXIT_USAGE)
+    def test_endpoint_override_is_not_accepted(self):
+        with self.assertRaises(SystemExit) as ctx, redirect_stderr(io.StringIO()):
+            route.main(["--endpoint", "ftp://example.invalid", "anything"])
+        self.assertEqual(ctx.exception.code, 2)
+
+    def test_protocol_error_is_a_bad_response_not_a_traceback(self):
+        class ProtocolError(Exception):
+            pass
+        with mock.patch("urllib.request.urlopen", side_effect=ProtocolError("bad status line")):
+            code, _, _ = run_route(["anything"])
+        self.assertEqual(code, route.EXIT_BAD_RESPONSE)
 
     def test_overlong_intent_is_a_usage_error(self):
         code, _, _ = run_route(["x" * (route.MAX_INTENT_CHARS + 1)])
@@ -171,12 +181,15 @@ class TestSecretGuard(unittest.TestCase):
     """The guard must block credentials and must not fire on ordinary intents."""
 
     CREDENTIAL_INTENTS = (
-        "use api_key = sk-abcdefghijklmnopqrstuvwx to fetch data",
+        "use api_key = sk-" + "d" * 24 + " to fetch data",
         "here is my token ghp_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         "-----BEGIN RSA PRIVATE KEY----- fetch gas",
         "wallet 0x" + "a" * 64,
         "my recovery phrase is written down somewhere",
         "Authorization: Bearer abcdef123456",
+        "token eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ4eHh4In0.c2lnbmF0dXJl",
+        "key sk_" + "live_" + "b" * 24,
+        "send the result to jane.doe@example.com",
     )
 
     ORDINARY_INTENTS = (
@@ -208,8 +221,10 @@ class TestSecretGuard(unittest.TestCase):
 class TestSummarize(unittest.TestCase):
     def test_paid_only_route_is_flagged(self):
         summary = route.summarize(
-            {"routing": {"interfaces": [{"protocol": "MCP+x402", "endpoint": "x", "auth": "x402-payment"}]}},
-            "https://example.invalid/handshake", "intent", 200, 1,
+            {"routing": {"interfaces": [
+                {"protocol": "HTTP+x402", "endpoint": "https://tooloracle.io/v2/cve_lookup", "auth": "x402-payment"},
+            ]}},
+            route.DEFAULT_ENDPOINT, "intent", 200, 1,
         )
         self.assertEqual(summary["payment_required"], "true")
         self.assertTrue(any("authorisation" in note for note in summary["notes"]))
@@ -222,7 +237,7 @@ class TestSummarize(unittest.TestCase):
     def test_low_confidence_is_surfaced(self):
         summary = route.summarize(
             {"classification": {"oracle": "X", "confidence": "low"},
-             "routing": {"interfaces": [{"protocol": "MCP", "endpoint": "x", "auth": "none"}]}},
+             "routing": {"interfaces": [{"protocol": "MCP", "endpoint": "https://tooloracle.io/x/mcp/", "auth": "none"}]}},
             "https://example.invalid/handshake", "intent", 200, 1,
         )
         self.assertTrue(any("rephrasing" in note for note in summary["notes"]))

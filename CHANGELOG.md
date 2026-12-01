@@ -4,6 +4,65 @@ All notable changes to this skill are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.1.0] — unreleased
+
+Security and accuracy release. Clears the ClawHub "suspicious" findings against
+3.0.0 (SDI-4 / T09 caller-controlled endpoint; LP3 undeclared scope; E1 intent
+disclosure) and aligns the paid path with x402 v2.
+
+### Security
+
+- `route.py` no longer accepts `--endpoint`. The handshake always goes to
+  `https://tooloracle.io/handshake`; `endpoint_host_allowed()` re-checks that
+  constant before every request and pins scheme, exact host, default port, path,
+  and rejects userinfo, query, fragment and control characters without raising.
+- Redirects are refused in `route.py` and `smoke_test.py` (every 3xx is an error).
+- Interfaces returned by the handshake are classified `trusted` (https, default
+  port, `tooloracle.io` / `feedoracle.io`), `legacy_unavailable` (`/x402/` v1)
+  or `untrusted`; only trusted ones count as free or paid.
+- Any unexpected protocol error ends with exit code 2 instead of a traceback.
+- The intent guard also refuses JSON web tokens, payment-provider keys,
+  cloud secret access keys, e-mail addresses and IBANs.
+- Remote handshake metadata is treated as data: `links` keeps only trusted
+  in-scope URLs (others are dropped and counted in `notes`), `next_steps` and
+  other remote text fields are capped, and every summary carries a note that
+  remote text is not an instruction.
+
+### Added
+
+- `metadata.openclaw` (`requires.anyBins: [python3, curl]`, `homepage`).
+- SKILL.md section "Network scope and data sent": every destination, method and
+  payload, and what ToolOracle may log.
+- Client marker: body field `client` and curl `-A "oraclenet-mesh-skill/3.1.0 (curl)"`.
+- x402 v2 paid path: `POST https://tooloracle.io/v2/cve_lookup` → 402 quote →
+  `PAYMENT-SIGNATURE` only with explicit authorisation; receipts in
+  `PAYMENT-RESPONSE` / `x-t82-receipt`.
+- `FREE` / `PAID` / `HOLD` tool classes explained; `HOLD` returns `tool_unavailable`.
+- `smoke_test.py` checks `/.well-known/x402`.
+- Positioning: "OracleNet Mesh — Governed Tool Discovery & Routing".
+- SKILL.md section "Capability classes": `FREE`, `PAID`, `HOLD`, unsupported,
+  unavailable, offline utility; capabilities absent from the live sources are
+  treated as not publicly activated.
+- Payment receipts: the free offline verifier `receipt_verify`
+  (`https://tooloracle.io/docs/receipt-verify/`) is documented as a local tool,
+  not an HTTP API or MCP tool, with the limits of a `VALID` result (no revocation
+  list, no settlement proof). Its two GET destinations are in the network scope.
+- Blockchain coverage note: the Ethereum, Flare, TON and Solana routes currently
+  list only `FREE` tools (checked at run time, not promised).
+
+### Removed
+
+- Legacy x402 v1 `/x402/<oracle>/mcp/` purchase instructions and the
+  `X-PAYMENT` header (v1 paid sales are disabled).
+- Non-standard frontmatter keys `identity`, `entry_points`, `mcp`,
+  `compatibility` (including the `verified: clawhub` self-claim) and `category`.
+- The Rewards section and the `rewards.json` row (FREE or PAID only).
+
+### Changed
+
+- Script commands use `{baseDir}/scripts/...`.
+- Version 3.1.0 in SKILL.md, `route.py`, `smoke_test.py`, README and tests.
+
 ## [3.0.0] — 2026-07-31
 
 Major release. The skill was technically accurate but architecture-first: it
