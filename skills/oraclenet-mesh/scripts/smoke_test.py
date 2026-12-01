@@ -27,7 +27,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-__version__ = "3.1.0"
+__version__ = "3.1.1"
 
 BASE = "https://tooloracle.io"
 USER_AGENT = f"oraclenet-mesh-skill-smoke/{__version__} (+https://github.com/ToolOracle/oraclenet-mesh-skill)"

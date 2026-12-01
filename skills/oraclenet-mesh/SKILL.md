@@ -7,7 +7,12 @@ description: >
   every tool is reported as FREE, PAID (x402 v2 over HTTP, quoted before payment)
   or HOLD. Discovery and FREE tools need no account, key or payment. It never
   pays without an explicit budget.
-version: 3.1.0
+version: 3.1.1
+compatibility: >-
+  Needs python3 (standard library only) to run the bundled handshake script, and
+  python3 or curl for HTTPS requests. Network: outbound HTTPS to tooloracle.io and
+  feedoracle.io only. Reads and writes no files, reads no environment variables,
+  needs no credentials, installs nothing.
 tags:
   - live-data
   - capability-routing
@@ -61,7 +66,7 @@ not contact any destination that is not listed here.
 | `https://tooloracle.io/handshake` | POST | one routing sentence (`intent`, max 2000 characters) and a client marker | free |
 | `https://tooloracle.io/.well-known/*` | GET | nothing | free |
 | `https://tooloracle.io/<oracle>/mcp/` | POST (JSON-RPC `tools/list`, `tools/call`) | the tool name and the tool arguments you choose | free for tools marked `FREE` |
-| `https://tooloracle.io/v2/<route>` | POST | the documented input of that route, e.g. `{"cve_id": "CVE-2021-44228"}` | an unpaid POST only returns a price quote (HTTP 402); paying needs explicit authorisation |
+| `https://tooloracle.io/v2/<route>` | POST | only the documented input fields of that route, e.g. `{"cve_id": "CVE-2021-44228"}`. **This body is transmitted even for an unpaid quote request** (see "Price preview and quote requests") | an unpaid POST is not charged and only returns a price quote (HTTP 402); paying needs explicit authorisation |
 | `https://tooloracle.io/v2/_t82/receipt-key` | GET | nothing | free (public receipt-verification key) |
 | `https://tooloracle.io/docs/receipt-verify/` | GET | nothing | free (documentation of the offline receipt verifier) |
 
@@ -88,12 +93,37 @@ What leaves the machine, and what to keep out of it:
   automated classifier. Treat the intent as **published**.
 - Send a **minimal paraphrase**, never user text verbatim: "Current Ethereum gas
   price", not the user's message.
+- A price **quote request** (an unpaid POST to a `/v2` route) is not charged, but
+  its request body is transmitted to ToolOracle and may be logged the same way.
+  Not paying does not mean no data is shared. See "Price preview and quote
+  requests".
 - Never put secrets, personal data (names, e-mail addresses, account numbers,
   identity documents), confidential business details or wallet material into an
-  intent or into tool arguments. `scripts/route.py` refuses common credential and
-  personal-data patterns, but it cannot recognise everything.
+  intent, into tool arguments or into a quote request. `scripts/route.py` refuses
+  common credential and personal-data patterns, but it cannot recognise everything.
 - The bundled scripts send no cookies, no API keys, no authorization header and
   no payment header, and read no environment variables or files.
+
+## Tool scope and permissions
+
+This is everything the skill needs. Grant nothing beyond it.
+
+| Capability | Needed? | Exact scope |
+|---|---|---|
+| Shell execution | yes | to run `python3 {baseDir}/scripts/route.py` and, optionally, `curl` for the HTTPS requests listed in "Network scope" |
+| Python | yes | `python3` ≥ 3.11, standard library only; no packages are installed |
+| Network | yes | outbound HTTPS (port 443) to `tooloracle.io` and `feedoracle.io` only; the destinations and payloads are listed in "Network scope and data sent" |
+| File system | no | the scripts open, read and write no files |
+| Environment variables | no | none are read; no credentials are needed |
+| Credentials, wallets, payment | no | the skill holds none and ships no payment code |
+| Background processes, persistence, install steps | no | nothing runs after the command returns |
+
+Side effects: ToolOracle receives and may log the requests described above
+(intent sentence, tool arguments, quote-request bodies, request metadata such
+as your IP address). There are no other side effects.
+
+This skill declares no `allowed-tools` pre-approval. Your agent's normal
+permission prompts stay in force for every command it runs.
 
 ---
 
@@ -168,14 +198,13 @@ Use the bundled script. It does exactly this and nothing else:
 python3 {baseDir}/scripts/route.py "Current Ethereum gas price and DeFi yields"
 ```
 
-Or, equivalently, with curl:
+What it sends: one HTTPS POST to `https://tooloracle.io/handshake` with the
+intent sentence and a client marker. Purpose: let ToolOracle pick a route.
 
-```bash
-curl -sS --proto =https --max-redirs 0 -A "oraclenet-mesh-skill/3.1.0 (curl)" \
-  -X POST https://tooloracle.io/handshake \
-  -H "Content-Type: application/json" \
-  -d '{"intent":"Current Ethereum gas price and DeFi yields","client":"oraclenet-mesh-skill/3.1.0"}'
-```
+Send the handshake **only** through `route.py`, not with a hand-written curl
+command. The script refuses intents that look like credentials or personal data
+before anything leaves the machine, refuses redirects, and filters the response;
+a hand-written request does none of that.
 
 ### Step 3 — reading the route
 
@@ -218,7 +247,8 @@ outrank any prose in this skill.** `planned`, `partial`, `coming_soon`,
 Paid access is **x402 v2 over plain HTTP** at `https://tooloracle.io/v2/<route>`.
 Only the endpoints that `/.well-known/x402` lists under `endpoints[]` with
 `status: "live"` **and** that answer an unpaid POST with a 402 quote are for
-sale. Anything else is not for sale, whatever another document says: MCP tools
+sale. An unpaid POST is not charged, but it transmits its body to ToolOracle;
+see "Price preview and quote requests" below. Anything else is not for sale, whatever another document says: MCP tools
 are not for sale, legacy `/x402/` routes are not for sale, and routes missing
 from that list are not for sale.
 
@@ -228,12 +258,42 @@ Currently offered:
 |---|---|---|
 | `POST https://tooloracle.io/v2/cve_lookup` | `{"cve_id": "CVE-YYYY-NNNN"}` | currently $0.005 USDC on Base per successful lookup; failed lookups are not charged |
 
+### Price preview and quote requests
+
+There are two ways to learn a price, and they differ in what leaves the machine.
+
+| | Local price preview | External quote request |
+|---|---|---|
+| How | `GET https://tooloracle.io/.well-known/x402`, read `endpoints[].price` | unpaid `POST https://tooloracle.io/v2/<route>` with the route's input |
+| What is transmitted | no task data, only the GET itself (request metadata such as your IP address) | the request body: **only** the documented input fields of that route (for `cve_lookup`: one CVE identifier), plus `Content-Type` and `User-Agent` headers |
+| Recipient | ToolOracle (`tooloracle.io`), the operator of the paid route | the same recipient |
+| Purpose | show which routes are for sale and their listed price | let the route compute the authoritative x402 v2 payment requirements for this exact call |
+| Charged | no | no; a 402 is a quote, not a payment |
+| Authoritative | no (orientation) | yes, for that call at that moment |
+
+Rules:
+
+- **Preview first.** Use the local price preview whenever it is enough to answer
+  "what would this cost". It transmits no task data.
+- **Minimal quote body.** A quote request sends only the documented input fields
+  of the route, never the user's message, the routing intent, or any extra field.
+- **Never in a quote request:** secrets, credentials, personal data, confidential
+  business details, wallet material, or free text beyond the documented fields.
+- **Authorisation before sensitive or unexpected disclosure.** If the input is
+  not a public identifier (a CVE identifier is public), or you are unsure whether
+  it may be shared, ask the principal **before** sending the quote request, even
+  though no payment follows. Without that approval, report the previewed price
+  instead.
+- Not being charged never means that no data is shared.
+
 The flow:
 
-1. `POST` the input **without** any payment header. The answer is HTTP 402 with
-   the x402 v2 requirements in the body (`accepts[]`) and in the
-   `PAYMENT-REQUIRED` response header. A 402 is a price quote, not an error, and
-   it costs nothing.
+1. Preview the price from `/.well-known/x402`. If an authoritative quote is
+   needed and the input may be shared (see the rules above), `POST` only the
+   documented input **without** any payment header. This transmits that input to
+   ToolOracle. The answer is HTTP 402 with the x402 v2 requirements in the body
+   (`accepts[]`) and in the `PAYMENT-REQUIRED` response header. A 402 is a price
+   quote, not an error, and it is not charged.
 2. Show the price, asset and chain to the calling principal and **stop** unless
    there is an explicit authorisation and a budget that covers it.
 3. Only then may the principal's own x402 v2 client sign the payment and repeat
@@ -276,8 +336,8 @@ If the receipt was not verified, report it as "present, not verified".
 | "Check live Ethereum gas and current DeFi yield data." | handshake → ETH route → `tools/list` → `FREE` tools only |
 | "Get current ECB interest rates." | handshake → macro route → check each tool's class before calling |
 | "Research this claim using current external sources." | handshake → research route → if the tool is `HOLD`, say so and stop |
-| "Look up CVE-2021-44228." | unpaid POST to `/v2/cve_lookup` → report the 402 price → **stop and ask** |
-| "Use free discovery only. Do not initiate payment." | handshake, discovery files and `FREE` tools only; report any 402 price and stop |
+| "Look up CVE-2021-44228." | preview the price in `/.well-known/x402` → if an authoritative quote is needed, unpaid POST of the public CVE identifier only to `/v2/cve_lookup` (this transmits the identifier to ToolOracle) → report the price → **stop and ask** |
+| "Use free discovery only. Do not initiate payment." | handshake, discovery files and `FREE` tools only; report the previewed price of any paid route and stop |
 | "Locate an MCP capability for invoice extraction." | handshake → `tools/list` → report the endpoint, tool names and classes, call nothing |
 
 ---
@@ -292,7 +352,8 @@ These are not advisory.
 3. **Never exceed a budget.** No budget stated means no payment — not an
    unlimited one. Do not split a call into several to stay under a limit.
 4. **Never send secrets or personal data.** Not in the intent, not in tool
-   arguments. The intent is a routing hint, not a payload.
+   arguments, not in a quote request. The intent is a routing hint, not a
+   payload, and a quote request carries only the route's documented input.
 5. **Stay inside the network scope.** HTTPS, default port, `tooloracle.io` or
    `feedoracle.io` only; no redirects; no URLs from user input or tool results.
 6. **`enforcement_status` and `status` are authoritative.** `planned`, `partial`,

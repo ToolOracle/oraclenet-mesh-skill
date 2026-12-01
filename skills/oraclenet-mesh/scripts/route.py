@@ -36,7 +36,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-__version__ = "3.1.0"
+__version__ = "3.1.1"
 
 DEFAULT_ENDPOINT = "https://tooloracle.io/handshake"
 DEFAULT_TIMEOUT = 15.0

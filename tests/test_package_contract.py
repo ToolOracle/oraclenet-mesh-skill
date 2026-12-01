@@ -18,8 +18,8 @@ REPO = Path(__file__).resolve().parent.parent
 SKILL_DIR = REPO / "skills" / "oraclenet-mesh"
 SKILL_MD = SKILL_DIR / "SKILL.md"
 
-EXPECTED_VERSION = "3.1.0"
-PUBLISHED_BASELINE = "3.0.0"  # latest version on the registry
+EXPECTED_VERSION = "3.1.1"
+PUBLISHED_BASELINE = "3.1.0"  # latest version on the registry
 EXPECTED_SLUG = "oraclenet-mesh"
 
 REQUIRED_FILES = (

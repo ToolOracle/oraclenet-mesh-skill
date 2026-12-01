@@ -9,7 +9,7 @@ that appears in a catalog is not automatically callable; the live class decides.
 **Discovery is free: no account, no API key, no payment.**
 
 [![License](https://img.shields.io/badge/License-MIT--0-blue.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/version-3.1.0-green.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-3.1.1-green.svg)](CHANGELOG.md)
 [![MCP](https://img.shields.io/badge/MCP-2025--03--26-green.svg)](https://modelcontextprotocol.io/)
 
 ---
@@ -65,7 +65,7 @@ The handshake can also list legacy x402 v1 interfaces; `route.py` marks them
 Then call the free route and get real data — still no key, still no payment:
 
 ```bash
-curl -sS --proto =https --max-redirs 0 -A "oraclenet-mesh-skill/3.1.0 (curl)" \
+curl -sS --proto =https --max-redirs 0 -A "oraclenet-mesh-skill/3.1.1 (curl)" \
   -X POST https://tooloracle.io/eth/mcp/ \
   -H "Content-Type: application/json" \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"eth_gas","arguments":{}}}'
@@ -116,6 +116,10 @@ tests/                            # package contract tests
   `/.well-known/x402`) answer an unpaid call with HTTP 402 — a price quote, not
   an error. Neither bundled script has a code path that sends a payment header.
   Payment requires explicit authorisation and a stated budget.
+- **Quotes are not charged, but they are not private.** An unpaid quote request
+  transmits its body (only the route's documented input) to ToolOracle. Prefer
+  the local price preview in `/.well-known/x402`; send non-public input only with
+  the principal's approval.
 - **Secrets never travel.** The routing intent is a hint, not a payload.
   `route.py` refuses to send an intent matching common credential patterns
   (PEM blocks, token prefixes, 64-hex keys, bearer assignments, seed phrases,
@@ -152,7 +156,8 @@ CI runs the offline suites on Python 3.11 and 3.12.
 
 | Version | Released | Notes |
 |---|---|---|
-| **3.1.0** | unreleased | Security release: fixed handshake endpoint (no `--endpoint`), no redirects, port/userinfo pinned, interface trust classification, remote-metadata filtering; `metadata.openclaw` and network-scope section; capability classes (FREE / PAID / HOLD); offline receipt verification; x402 v2 paid path; removed legacy v1 and rewards wording |
+| **3.1.1** | unreleased | Security-transparency patch: quote-request disclosure (price preview vs quote request), tool-scope section, handshake only through `route.py`; no behaviour change |
+| 3.1.0 | 2026-12-01 | Security release: fixed handshake endpoint (no `--endpoint`), no redirects, port/userinfo pinned, interface trust classification, remote-metadata filtering; `metadata.openclaw` and network-scope section; capability classes (FREE / PAID / HOLD); offline receipt verification; x402 v2 paid path; removed legacy v1 and rewards wording |
 | 3.0.0 | 2026-07-31 | Repositioned as a live-data router; free-first flow; `route.py` + `smoke_test.py`; verification and x402 safety references; removed unsupported catalog-size, latency, and issuer-state claims |
 | 2.1.0 | 2026-05-03 | Cross-platform release (git only, never published to the registry) |
 | 2.0.1 | 2026-04-26 | Tag-pointer alignment |

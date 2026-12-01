@@ -1,8 +1,8 @@
 # x402 payment safety
 
 Rules for the paid side of OracleNet. The short form: **discovery is free, a 402
-is a question, and money moves only when a human or an explicitly budgeted
-policy said it may.**
+is a question whose request body still reaches ToolOracle, and money moves only
+when a human or an explicitly budgeted policy said it may.**
 
 Paid access is **x402 v2 over plain HTTP** at `https://tooloracle.io/v2/<route>`.
 The authoritative list of what can be bought is `endpoints[]` with
@@ -19,11 +19,33 @@ Before any metered call:
 - `tools/list` on the `<oracle>/mcp/` route — free, and it gives every tool's
   class (`FREE`, `PAID`, `HOLD`)
 - `tools/call` of a `FREE` tool — free, and it returns real data
-- `POST` to a live `/v2` route **without** a payment header — free, returns
-  the 402 quote
+- `POST` to a live `/v2` route **without** a payment header — not charged,
+  returns the 402 quote, **but transmits the request body to ToolOracle** (§2a)
 
 Everything you need to make a decision is in that list. There is no reason to
 pay in order to find out what something costs.
+
+## 2a. Price preview versus quote request: what leaves the machine
+
+Not being charged and not sharing data are different things.
+
+- **Local price preview:** `GET https://tooloracle.io/.well-known/x402` and read
+  `endpoints[].price`. No task data is transmitted; ToolOracle only sees the GET
+  request and its metadata (for example your IP address). Use it first.
+- **External quote request:** an unpaid `POST https://tooloracle.io/v2/<route>`.
+  - **Transmitted:** the request body (exactly the documented input fields of the
+    route; for `cve_lookup` one CVE identifier) plus the `Content-Type` and
+    `User-Agent` headers and request metadata.
+  - **Recipient:** ToolOracle (`tooloracle.io`), the operator of the route. It may
+    log the request.
+  - **Purpose:** to compute the authoritative x402 v2 payment requirements for
+    that exact call.
+  - **Never include:** secrets, credentials, personal data, confidential business
+    details, wallet material, the user's message, the routing intent, or any field
+    the route does not document.
+  - **Authorisation:** if the input is not a public identifier, or you are not sure
+    it may be shared, ask the principal before sending the quote request. Without
+    that approval, report the previewed price and stop.
 
 ## 2. A 402 is a price quote, not an error
 
@@ -84,7 +106,8 @@ do not always agree:
 
 A tool appearing in `tools/list` is not proof it is callable (`HOLD` tools are
 listed but return `tool_unavailable`), and a price written anywhere except the
-402 challenge is not a quote. Get the 402.
+402 challenge is not a quote. Before paying, get the 402, with a quote request
+that follows §2a.
 
 ## 4. Check the chain and the asset, not just the number
 
@@ -164,9 +187,11 @@ The only safe automatic action after an ambiguous settlement is **none**.
 - Never execute a production payment in a test, a smoke run, or CI.
 - The bundled `smoke_test.py` performs no payment in any mode and has no code
   path that sends a payment header.
-- To exercise the paid path safely, POST to a live `/v2` route **without** a
-  payment header and assert you got a 402 with a well-formed `accepts[]`. That
-  tests the whole quote flow and costs nothing.
+- To exercise the paid path safely, POST a **public test input** (for example
+  `{"cve_id": "CVE-2021-44228"}`) to a live `/v2` route **without** a payment
+  header and assert you got a 402 with a well-formed `accepts[]`. That tests the
+  whole quote flow and is not charged. Never use real user or customer data as
+  test input: the body is transmitted (§2a).
 - Never place a private key, wallet seed, or funded credential in a test fixture,
   an environment variable used by CI, or a skill argument.
 
@@ -175,7 +200,9 @@ The only safe automatic action after an ambiguous settlement is **none**.
 Before any `PAYMENT-SIGNATURE` is sent:
 
 - [ ] Free route checked first, and it cannot serve this
-- [ ] The route is listed `live` in `/.well-known/x402`
+- [ ] The route is listed `live` in `/.well-known/x402` (local price preview)
+- [ ] The quote request carried only the documented input, and that input was
+      a public identifier or its disclosure was approved (§2a)
 - [ ] 402 challenge obtained and read
 - [ ] `network` is Base mainnet, `asset` is the expected USDC contract
 - [ ] `payTo` matches the published discovery surfaces

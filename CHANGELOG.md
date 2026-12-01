@@ -4,7 +4,40 @@ All notable changes to this skill are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [3.1.0] — unreleased
+## [3.1.1] — unreleased
+
+Security-transparency patch. It addresses the ClawHub scan findings against
+3.1.0: SQP-2 (quote-request disclosure), LP3 (tool scope) and the two E1
+external-transmission findings. No new features; the scripts' network
+behaviour is unchanged.
+
+### Security / transparency
+
+- **SQP-2:** new rule "Price preview and quote requests" (SKILL.md) and
+  `x402-safety.md` §2a. A local price preview from `/.well-known/x402` transmits no
+  task data and is preferred. An unpaid quote request is not charged, but its
+  body is transmitted to ToolOracle. The rule states what is sent (only the
+  documented input fields), to whom, why, what must never be sent, and requires
+  the principal's approval before any non-public input is sent. Recipes 7 and 8,
+  the activation example, the network-scope table and the testing and checklist
+  sections are aligned.
+- **LP3:** new section "Tool scope and permissions" (shell, python3, network
+  hosts, no files, no environment variables, no credentials, no persistence,
+  side effects) and an Agent Skills `compatibility` statement. No `allowed-tools`
+  is declared: it would pre-approve commands, which would widen privilege.
+- **E1 (handshake):** the hand-written curl handshake example is removed. The
+  handshake goes through `route.py`, which applies the secret guard, refuses
+  redirects and filters the response. The request is still documented in the
+  network scope.
+- **E1 (`eth_gas` example):** the recipe states what the call sends (tool name,
+  empty arguments), to which trusted host, and why.
+
+### Changed
+
+- Version 3.1.1 in SKILL.md, `route.py`, `smoke_test.py`, README and tests;
+  `PUBLISHED_BASELINE` = 3.1.0.
+
+## [3.1.0] — 2026-12-01
 
 Security and accuracy release. Clears the ClawHub "suspicious" findings against
 3.0.0 (SDI-4 / T09 caller-controlled endpoint; LP3 undeclared scope; E1 intent
