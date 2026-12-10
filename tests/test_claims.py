@@ -32,6 +32,30 @@ NEGATION_CUES = (
     "stop", "unsigned", "is not",
 )
 
+# Scoped cues negate only the match they directly follow, inside the same clause
+# and within SCOPED_WINDOW characters. Unlike NEGATION_CUES they never negate a
+# whole line, so "send X-PAYMENT ...; the old field is ignored" is still a hit.
+SCOPED_NEGATIONS = ("is ignored",)
+SCOPED_WINDOW = 24
+_CLAUSE_END = re.compile(r"[.;:!?]|\band\b|\bbut\b|\bor\b", re.IGNORECASE)
+
+
+def scoped_negated(line: str, pattern: re.Pattern[str]) -> bool:
+    """True only if EVERY match of pattern on the line is directly followed by a scoped cue."""
+    matches = list(pattern.finditer(line))
+    if not matches:
+        return False
+    for m in matches:
+        tail = line[m.end(): m.end() + SCOPED_WINDOW]
+        clause = _CLAUSE_END.split(tail, maxsplit=1)[0].lower()
+        if not any(cue in clause for cue in SCOPED_NEGATIONS):
+            return False
+    return True
+
+
+def is_negated(line: str, pattern: re.Pattern[str]) -> bool:
+    return any(cue in line.lower() for cue in NEGATION_CUES) or scoped_negated(line, pattern)
+
 
 def find_assertions(pattern: re.Pattern[str], *, negation_aware: bool = True) -> list[str]:
     """Return 'file:line: text' for every non-negated match across shipped files."""
@@ -40,7 +64,7 @@ def find_assertions(pattern: re.Pattern[str], *, negation_aware: bool = True) ->
         for lineno, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
             if not pattern.search(line):
                 continue
-            if negation_aware and any(cue in line.lower() for cue in NEGATION_CUES):
+            if negation_aware and is_negated(line, pattern):
                 continue
             hits.append(f"{path.relative_to(REPO)}:{lineno}: {line.strip()}")
     return hits
@@ -153,7 +177,7 @@ def find_in(paths, pattern: re.Pattern[str], *, negation_aware: bool = True) -> 
         for lineno, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
             if not pattern.search(line):
                 continue
-            if negation_aware and any(cue in line.lower() for cue in NEGATION_CUES):
+            if negation_aware and is_negated(line, pattern):
                 continue
             hits.append(f"{path.relative_to(REPO)}:{lineno}: {line.strip()}")
     return hits

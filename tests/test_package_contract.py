@@ -18,8 +18,9 @@ REPO = Path(__file__).resolve().parent.parent
 SKILL_DIR = REPO / "skills" / "oraclenet-mesh"
 SKILL_MD = SKILL_DIR / "SKILL.md"
 
-EXPECTED_VERSION = "3.1.1"
-PUBLISHED_BASELINE = "3.1.0"  # latest version on the registry
+EXPECTED_VERSION = "3.2.1"  # SKILL.md frontmatter, README, CHANGELOG
+SCRIPT_VERSION = "3.1.1"  # route.py / smoke_test.py __version__ and curl client marker (unchanged since 3.1.1)
+PUBLISHED_BASELINE = "3.2.0"  # registry version preceding this release
 EXPECTED_SLUG = "oraclenet-mesh"
 
 REQUIRED_FILES = (
@@ -150,7 +151,7 @@ class TestVersionConsistency(unittest.TestCase):
             text = (SKILL_DIR / "scripts" / name).read_text(encoding="utf-8")
             match = re.search(r'^__version__\s*=\s*"([^"]+)"', text, re.MULTILINE)
             self.assertIsNotNone(match, f"{name} has no __version__")
-            self.assertEqual(match.group(1), EXPECTED_VERSION, f"{name} version mismatch")
+            self.assertEqual(match.group(1), SCRIPT_VERSION, f"{name} version mismatch")
 
     def test_readme_and_changelog_carry_the_version(self):
         self.assertIn(EXPECTED_VERSION, (REPO / "README.md").read_text(encoding="utf-8"))
@@ -170,7 +171,7 @@ class TestVersionConsistency(unittest.TestCase):
         for path in [SKILL_MD, *sorted((SKILL_DIR / "references").glob("*.md"))]:
             for line in path.read_text(encoding="utf-8").splitlines():
                 if line.lstrip().startswith("curl "):
-                    self.assertIn(f'-A "oraclenet-mesh-skill/{EXPECTED_VERSION} (curl)"', line,
+                    self.assertIn(f'-A "oraclenet-mesh-skill/{SCRIPT_VERSION} (curl)"', line,
                                   f"curl example without client marker in {path.name}")
 
 
