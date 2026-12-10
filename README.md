@@ -184,6 +184,7 @@ Full detail in [CHANGELOG.md](CHANGELOG.md).
 - **Free handshake:** `POST https://tooloracle.io/handshake`
 - **MCP entry point:** `https://tooloracle.io/quantum/mcp/`
 - **Identity:** `did:web:tooloracle.io`
+- **Related research (separate, non-commercial, not part of this skill):** [MORPH LIFE](https://github.com/feedoracle/morph-life) — read-only research observatory by FeedOracle Technologies
 
 ## License
 
