@@ -11,8 +11,8 @@ import re
 import unittest
 
 from test_claims import NEGATION_CUES, SCOPED_NEGATIONS, is_negated, scoped_negated
-from test_r11_independent import PAID_ROUTE_RE, SKILL_TEXT
-from test_r11d_scan_findings import TEXT, blocks, quote_offender
+from test_r11_independent import SKILL_TEXT, paid_routes
+from test_r11d_scan_findings import EXEMPT_SENTENCES, TEXT, blocks, quote_offender
 
 X_PAYMENT = re.compile(r"X-PAYMENT")
 
@@ -49,22 +49,32 @@ class TestScopedNegation(unittest.TestCase):
 
 
 class TestPaidRouteRegex(unittest.TestCase):
-    """Only /mesh/v2/ is excluded; every other /v2/ route is still collected."""
+    """Only the exact free endpoint /mesh/v2/discover is excluded."""
 
-    def test_mesh_discovery_route_is_excluded(self):
-        self.assertEqual(PAID_ROUTE_RE.findall("GET https://tooloracle.io/mesh/v2/discover"), [])
+    def test_exact_discovery_endpoint_is_excluded(self):
+        for t in ("GET https://tooloracle.io/mesh/v2/discover",
+                  "https://tooloracle.io/mesh/v2/discover?category=compliance",
+                  "`/mesh/v2/discover`."):
+            with self.subTest(t=t):
+                self.assertEqual(paid_routes(t), set())
+
+    def test_other_mesh_v2_routes_are_collected(self):
+        self.assertEqual(paid_routes("POST /mesh/v2/execute_paid"), {"execute_paid"})
+        self.assertEqual(paid_routes("/mesh/v2/discover_all"), {"discover_all"})
+        self.assertEqual(paid_routes("/mesh/v2/discover/admin"), {"discover"})
+        self.assertEqual(paid_routes("/mesh/v2/discover and /mesh/v2/settle"), {"settle"})
 
     def test_product_routes_are_still_collected(self):
         text = "POST /v2/cve_lookup and POST /v2/compliance_preflight and /api/v2/new_product"
-        self.assertEqual(set(PAID_ROUTE_RE.findall(text)), {"cve_lookup", "compliance_preflight", "new_product"})
+        self.assertEqual(paid_routes(text), {"cve_lookup", "compliance_preflight", "new_product"})
 
     def test_lookalike_prefixes_are_not_excluded(self):
-        self.assertEqual(PAID_ROUTE_RE.findall("/xmesh/v2/paid_tool"), ["paid_tool"])
-        self.assertEqual(PAID_ROUTE_RE.findall("/meshy/v2/other"), ["other"])
+        self.assertEqual(paid_routes("/xmesh/v2/discover"), {"discover"})
+        self.assertEqual(paid_routes("/meshy/v2/discover"), {"discover"})
 
     def test_published_skill_routes_are_unchanged(self):
-        self.assertEqual(set(PAID_ROUTE_RE.findall(SKILL_TEXT)) - {"_t82"}, {"cve_lookup"})
-        self.assertIn("/mesh/v2/", SKILL_TEXT)
+        self.assertEqual(paid_routes(SKILL_TEXT) - {"_t82"}, {"cve_lookup"})
+        self.assertIn("/mesh/v2/discover", SKILL_TEXT)
 
 
 class TestQuoteDisclosureExemption(unittest.TestCase):
@@ -85,9 +95,24 @@ class TestQuoteDisclosureExemption(unittest.TestCase):
         self.assertFalse(quote_offender("An unpaid POST transmits your input to the provider."))
         self.assertFalse(quote_offender("- **Never** send an unpaid POST with secrets."))
 
-    def test_published_exempt_block_exists_once(self):
-        hits = [b for t in TEXT.values() for b in blocks(t) if "This is a discovery document, not the quote" in b]
+    def test_published_exempt_block_exists_once_and_passes(self):
+        hits = [b for t in TEXT.values() for b in blocks(t) if all(s in b for s in EXEMPT_SENTENCES)]
         self.assertEqual(len(hits), 1)
+        self.assertFalse(quote_offender(hits[0]))
+
+    def test_exempt_block_cannot_hide_an_extra_quote_instruction(self):
+        base = " ".join(EXEMPT_SENTENCES)
+        for extra in ("Send an unpaid POST to collect the 402 first.",
+                      "Make a quote request before paying.",
+                      "POST the input without any payment header."):
+            for b in (base + " " + extra, extra + " " + base):
+                with self.subTest(b=b):
+                    self.assertTrue(quote_offender(b))
+
+    def test_altered_exempt_sentence_is_not_exempt(self):
+        b = ("**This is a discovery document, not the quote for a payment.** For a payment, use the "
+             "requirements in the `PAYMENT-REQUIRED` header of an unpaid `POST` you send first:")
+        self.assertTrue(quote_offender(b))
 
 
 if __name__ == "__main__":

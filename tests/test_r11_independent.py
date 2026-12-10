@@ -22,8 +22,19 @@ sys.path.insert(0, str(SKILL_DIR / "scripts"))
 import route  # noqa: E402
 
 SKILL_TEXT = (SKILL_DIR / "SKILL.md").read_text(encoding="utf-8")
-# x402-v2 product routes. /mesh/v2/discover is the free discovery API (3.2.0), not a product.
-PAID_ROUTE_RE = re.compile(r"(?<!/mesh)/v2/([a-z0-9_]+)")
+# x402-v2 product routes. Only the exact free discovery endpoint /mesh/v2/discover
+# (3.2.0) is excluded; any other /v2/ or /mesh/v2/ route is collected.
+ROUTE_RE = re.compile(r"(/mesh)?/v2/([a-z0-9_]+)")
+FREE_DISCOVERY = ("/mesh", "discover")
+
+
+def paid_routes(text: str) -> set[str]:
+    out = set()
+    for m in ROUTE_RE.finditer(text):
+        if (m.group(1), m.group(2)) == FREE_DISCOVERY and text[m.end():m.end() + 1] != "/":
+            continue
+        out.add(m.group(2))
+    return out
 SHIPPED_MD = [SKILL_DIR / "SKILL.md"] + sorted((SKILL_DIR / "references").glob("*.md"))
 
 
@@ -315,7 +326,7 @@ class TestProductTruth(unittest.TestCase):
         self.assertIn("`UNKNOWN` is never `VALID`", SKILL_TEXT)
 
     def test_only_cve_lookup_is_named_as_purchasable(self):
-        routes = set(PAID_ROUTE_RE.findall(SKILL_TEXT)) - {"_t82"}
+        routes = paid_routes(SKILL_TEXT) - {"_t82"}
         self.assertEqual(routes, {"cve_lookup"})
         self.assertIn("$0.005", SKILL_TEXT)
 
