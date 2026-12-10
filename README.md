@@ -9,7 +9,7 @@ that appears in a catalog is not automatically callable; the live class decides.
 **Discovery is free: no account, no API key, no payment.**
 
 [![License](https://img.shields.io/badge/License-MIT--0-blue.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/version-3.1.1-green.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-3.2.1-green.svg)](CHANGELOG.md)
 [![MCP](https://img.shields.io/badge/MCP-2025--03--26-green.svg)](https://modelcontextprotocol.io/)
 
 ---
@@ -156,7 +156,9 @@ CI runs the offline suites on Python 3.11 and 3.12.
 
 | Version | Released | Notes |
 |---|---|---|
-| **3.1.1** | unreleased | Security-transparency patch: quote-request disclosure (price preview vs quote request), tool-scope section, handshake only through `route.py`; no behaviour change |
+| **3.2.1** | 2026-12-09 | Documentation and compatibility correction (no new capabilities): x402 v2 PAYMENT-REQUIRED header is the canonical quote; one authorization, one attempt; `GET /mesh/v2/discover` and STALE_DATA fallback documented; `route.py` unchanged |
+| 3.2.0 | 2026-12-04 | Documents the read-only OracleNet Mesh 2.0 discovery API (`POST https://tooloracle.io/mesh/v2/discover`); HOLD is never recommended; `route.py` unchanged |
+| 3.1.1 | 2026-12-01 | Security-transparency patch: quote-request disclosure (price preview vs quote request), tool-scope section, handshake only through `route.py`; no behaviour change |
 | 3.1.0 | 2026-12-01 | Security release: fixed handshake endpoint (no `--endpoint`), no redirects, port/userinfo pinned, interface trust classification, remote-metadata filtering; `metadata.openclaw` and network-scope section; capability classes (FREE / PAID / HOLD); offline receipt verification; x402 v2 paid path; removed legacy v1 and rewards wording |
 | 3.0.0 | 2026-07-31 | Repositioned as a live-data router; free-first flow; `route.py` + `smoke_test.py`; verification and x402 safety references; removed unsupported catalog-size, latency, and issuer-state claims |
 | 2.1.0 | 2026-05-03 | Cross-platform release (git only, never published to the registry) |

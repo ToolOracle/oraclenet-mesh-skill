@@ -32,6 +32,15 @@ QUOTE_ACTION = re.compile(
     re.IGNORECASE,
 )
 DISCLOSURE = re.compile(r"transmit", re.IGNORECASE)
+# Blocks that ARE the disclosure, point to it, or (3.2.1) explain that a GET
+# discovery document is not the quote; none of them instructs a quote request.
+EXEMPT_MARKERS = ("§2a", "Price preview and quote requests", "This is a discovery document, not the quote")
+
+
+def quote_offender(b: str) -> bool:
+    prohibition = re.match(r"(?:- |\d+\.\s)?\*{0,2}Never\b", b)
+    return bool(QUOTE_ACTION.search(b)) and not prohibition and not DISCLOSURE.search(b) \
+        and not any(m in b for m in EXEMPT_MARKERS)
 
 
 def blocks(text: str):
@@ -73,9 +82,7 @@ class TestSQP2QuoteDisclosure(unittest.TestCase):
         offenders = []
         for name, text in TEXT.items():
             for b in blocks(self._outside_canonical_rules(name, text)):
-                prohibition = re.match(r"(?:- |\d+\.\s)?\*{0,2}Never\b", b)
-                if QUOTE_ACTION.search(b) and not prohibition and not DISCLOSURE.search(b) \
-                        and "§2a" not in b and "Price preview and quote requests" not in b:
+                if quote_offender(b):
                     offenders.append(f"{name}: {b[:140]}")
         self.assertEqual(offenders, [], "quote instruction(s) without a disclosure statement:\n" + "\n".join(offenders))
 

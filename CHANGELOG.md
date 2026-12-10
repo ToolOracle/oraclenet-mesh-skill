@@ -4,7 +4,45 @@ All notable changes to this skill are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [3.1.1] — unreleased
+## [3.2.1] — 2026-12-09
+
+Documentation and compatibility correction (no new capabilities). Published on
+ClawHub 2026-12-09; the files under `skills/oraclenet-mesh/` are identical to
+the published package.
+
+- x402 v2: the PAYMENT-REQUIRED header of the unpaid POST is the canonical quote
+  (never build a payment from GET/discovery `accepts[]`); PAYMENT-SIGNATURE must
+  be the standard-base64 JSON PaymentPayload — malformed or v1 headers get
+  HTTP 400 with `x402_wire_error`, legacy `X-PAYMENT` gets 402, nothing charged.
+- One authorization, one attempt: re-sending it is refused with
+  409 `payment_attempt_spent`; 409 `payment_already_settled_result_retrievable`
+  means do not pay again; 503 with `charged:false` is a confirmed
+  non-settlement (a new attempt needs a new quote, a new authorization and
+  explicit approval); timeouts, other 5xx and 200 without PAYMENT-RESPONSE are
+  uncertain — stop and reconcile. No automatic retries.
+- Discovery: documents `GET /mesh/v2/discover` (usage document) and the
+  STALE_DATA fallback.
+- Receipts: only the x402 `x-t82-receipt` binds the delivered bytes; receipt
+  fields inside MCP tool results are not output proofs.
+- `route.py` unchanged (`__version__` stays 3.1.1, so the curl client marker
+  stays `oraclenet-mesh-skill/3.1.1`); `smoke_test.py`: negative port case
+  changed (no behaviour change).
+- Tests: `EXPECTED_VERSION` 3.2.1 for SKILL.md/README/CHANGELOG, new
+  `SCRIPT_VERSION` 3.1.1 for the scripts, `PUBLISHED_BASELINE` 3.2.0.
+
+## [3.2.0] — 2026-12-04
+
+Published on ClawHub only (this repository did not carry 3.2.0).
+
+- Documents the read-only OracleNet Mesh 2.0 public discovery API
+  (`POST https://tooloracle.io/mesh/v2/discover`): deterministic capability
+  recommendations with availability, price, side effect, trust (UNKNOWN),
+  sources and `execution_authorized=false`. Discovery never executes, writes or
+  pays; HOLD is never recommended.
+- Network-scope table updated with the exact fields sent.
+- 3.1.x behaviour, `route.py` and `smoke_test.py` unchanged.
+
+## [3.1.1] — 2026-12-01
 
 Security-transparency patch. It addresses the ClawHub scan findings against
 3.1.0: SQP-2 (quote-request disclosure), LP3 (tool scope) and the two E1
