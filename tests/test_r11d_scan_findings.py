@@ -32,12 +32,20 @@ QUOTE_ACTION = re.compile(
     re.IGNORECASE,
 )
 DISCLOSURE = re.compile(r"transmit", re.IGNORECASE)
-# Blocks that ARE the disclosure, point to it, or (3.2.1) explain that a GET
-# discovery document is not the quote; none of them instructs a quote request.
-EXEMPT_MARKERS = ("§2a", "Price preview and quote requests", "This is a discovery document, not the quote")
+# Blocks that ARE the disclosure or point to it (pre-existing markers).
+EXEMPT_MARKERS = ("§2a", "Price preview and quote requests")
+# 3.2.1: exact published sentences explaining that a GET discovery document is not
+# the quote. Only these sentences are removed before the check; any other quote
+# instruction in the same block is still evaluated.
+EXEMPT_SENTENCES = (
+    "**This is a discovery document, not the quote for a payment.**",
+    "For a payment, use the requirements in the `PAYMENT-REQUIRED` header of the unpaid `POST`:",
+)
 
 
 def quote_offender(b: str) -> bool:
+    for s in EXEMPT_SENTENCES:
+        b = b.replace(s, " ")
     prohibition = re.match(r"(?:- |\d+\.\s)?\*{0,2}Never\b", b)
     return bool(QUOTE_ACTION.search(b)) and not prohibition and not DISCLOSURE.search(b) \
         and not any(m in b for m in EXEMPT_MARKERS)
